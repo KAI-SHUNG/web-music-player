@@ -6,6 +6,7 @@ After=network.target
 Type=simple
 User=your-user
 WorkingDirectory=/home/your-user/Code/music-player
+# Environment="MUSIC_PLAYER_PASSWORD=replace-with-your-own-long-password"
 ExecStart=/usr/bin/python3 -u /home/your-user/Code/music-player/server.py /home/your-user/Music --port 8080
 Restart=on-failure
 RestartSec=3

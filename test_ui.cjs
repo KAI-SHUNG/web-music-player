@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 
 const source = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
 
@@ -28,7 +29,7 @@ class Element {
   addEventListener(key, handler, options) { this.events[key] = handler; this.listenerOptions[key] = options; }
   contains(node) { return node === this || this.children.some(child => child.contains(node)); }
   matches() { return false; }
-  focus() {}
+  focus() { this.focused = true; }
   set src(value) { this._src = value; this.currentTime = 0; this.readyState = 0; }
   get src() { return this._src; }
   scrollTo(options) { this.scrollTop = options.top; this.scrollCalls.push(options); }
@@ -41,7 +42,8 @@ async function browser(names, options = {}) {
   const ids = ['player', 'tracks', 'now', 'status', 'previous', 'next', 'refresh', 'shuffle',
     'library', 'search', 'results', 'search-status', 'lyrics', 'lyric-lines', 'lyric-status', 'notice', 'queue-status', 'record',
     'toggle-play', 'seek', 'elapsed', 'duration', 'play-icon', 'pause-icon', 'shuffle-icon', 'sequence-icon',
-    'volume-control', 'volume-button', 'volume-popup', 'volume', 'volume-high-icon', 'volume-low-icon', 'volume-off-icon'];
+    'volume-control', 'volume-button', 'volume-popup', 'volume', 'volume-high-icon', 'volume-low-icon', 'volume-off-icon',
+    'app-content', 'auth-gate', 'auth-form', 'auth-password', 'auth-submit', 'auth-error', 'logout'];
   const nodes = Object.fromEntries(ids.map(id => [id, new Element()]));
   nodes['volume-control'].append(nodes['volume-button']);
   nodes['volume-control'].append(nodes['volume-popup']);
@@ -56,20 +58,44 @@ async function browser(names, options = {}) {
   const events = {};
   const documentEvents = {};
   const fetches = [];
+  const requests = [];
+  let authenticated = options.authenticated !== false;
+  let nonceCounter = 0;
+  const salt = '0123456789abcdef0123456789abcdef';
+  const sessionToken = 'test-session-token';
   const sandbox = {
     document: { querySelector: selector => nodes[selector.slice(1)], createElement: () => new Element(),
       addEventListener: (key, handler) => { documentEvents[key] = handler; }, activeElement: null },
     localStorage: {
       getItem: key => { if (options.brokenStorage) throw Error('Blocked'); return storage.get(key) || null; },
       setItem: (key, value) => { if (options.brokenStorage) throw Error('Quota'); storage.set(key, value); },
+      removeItem: key => { if (options.brokenStorage) throw Error('Blocked'); storage.delete(key); },
     },
     window: { addEventListener: (key, handler) => { events[key] = handler; }, matchMedia: () => ({ matches: options.reducedMotion !== false }) },
     Date: class extends Date { static now() { return now; } },
     performance: { now: () => now },
     requestAnimationFrame: callback => { frames.set(++frameId, callback); return frameId; },
     cancelAnimationFrame: id => frames.delete(id),
-    fetch: async url => {
+    fetch: async (url, init = {}) => {
       fetches.push(url);
+      requests.push({ url, ...init });
+      if (url === 'api/auth/status') {
+        if (options.authOffline) throw Error('Offline');
+        if (init.headers?.Authorization === 'Bearer ' + sessionToken) authenticated = true;
+        return { ok: true, status: 200, json: async () => ({ authenticated, expiresAt: authenticated ? 2592010000 : null }) };
+      }
+      if (url === 'api/auth/challenge') return { ok: true, status: 200,
+        json: async () => ({ nonce: 'nonce-' + ++nonceCounter, salt, iterations: options.iterations || 10000 }) };
+      if (url === 'api/auth/login') {
+        const data = JSON.parse(init.body);
+        const key = crypto.pbkdf2Sync(options.password || 'test-password', Buffer.from(salt, 'hex'), options.iterations || 10000, 32, 'sha256');
+        const proof = crypto.createHmac('sha256', key).update(data.nonce).digest('hex');
+        const status = options.loginStatus || (data.proof === proof ? 200 : 401);
+        authenticated = status === 200;
+        return { ok: authenticated, status, json: async () => authenticated
+          ? { ok: true, token: sessionToken, expiresAt: 2592010000 } : { error: 'invalid_password' } };
+      }
+      if (url === 'api/auth/logout') { authenticated = false; return { ok: true, status: 200, json: async () => ({ ok: true }) }; }
       if (url === 'api/tracks') {
         if (options.trackFetch) return options.trackFetch();
         if (options.offline) throw Error('Offline');
@@ -85,12 +111,117 @@ async function browser(names, options = {}) {
   };
   vm.runInNewContext(source, sandbox);
   await new Promise(resolve => setImmediate(resolve));
-  return { nodes, storage, events, documentEvents, fetches, parseLrc: sandbox.parseLrc, random: value => { random = value; }, advance: ms => { now += ms; },
+  return { nodes, storage, events, documentEvents, fetches, requests, sandbox, parseLrc: sandbox.parseLrc, random: value => { random = value; }, advance: ms => { now += ms; },
     pendingFrames: () => frames.size,
     frame: ms => { now += ms; const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(callback => callback(now)); } };
 }
 
 (async () => {
+  const authKey = 'mp3-player-auth-v1';
+  const submit = async (page, password) => {
+    page.nodes['auth-password'].value = password;
+    await page.nodes['auth-form'].events.submit({ preventDefault() {} });
+  };
+  const locked = await browser(['A.mp3'], { authenticated: false });
+  assert.equal(locked.nodes['auth-gate'].hidden, false);
+  assert.equal(locked.nodes['app-content'].hidden, true);
+  assert.equal(locked.fetches.includes('api/tracks'), false);
+  assert.equal(locked.nodes.player.src, undefined);
+  assert.equal(locked.nodes['auth-password'].focused, true);
+  await submit(locked, '');
+  assert.match(locked.nodes['auth-error'].textContent, /请输入/);
+  await submit(locked, 'wrong');
+  assert.match(locked.nodes['auth-error'].textContent, /密码错误/);
+  assert.equal(locked.nodes['app-content'].hidden, true);
+  await submit(locked, 'test-password');
+  assert.equal(locked.nodes['app-content'].hidden, false);
+  assert.equal(locked.nodes['auth-gate'].hidden, true);
+  assert.equal(locked.nodes['auth-password'].value, '');
+  assert.equal(JSON.parse(locked.storage.get(authKey)).token, 'test-session-token');
+  assert.ok(locked.fetches.includes('api/tracks'));
+  for (const request of locked.requests.filter(r => r.url === 'api/auth/login')) {
+    assert.deepEqual(Object.keys(JSON.parse(request.body)).sort(), ['nonce', 'proof']);
+    assert.equal(request.body.includes('test-password'), false, 'No plaintext password over the wire');
+    assert.match(JSON.parse(request.body).proof, /^[a-f0-9]{64}$/);
+  }
+  const credentialReload = await browser(['A.mp3'], { authenticated: false, storage: locked.storage });
+  assert.equal(credentialReload.requests[0].headers.Authorization, 'Bearer test-session-token');
+  assert.equal(credentialReload.nodes['app-content'].hidden, false);
+  assert.equal(credentialReload.requests.find(r => r.url === 'api/tracks').headers.Authorization, 'Bearer test-session-token');
+  await locked.nodes.next.onclick();
+  await locked.nodes.logout.onclick();
+  assert.equal(locked.nodes.player.paused, true);
+  assert.equal(locked.nodes.player.src, undefined);
+  assert.equal(locked.storage.has(authKey), false);
+  assert.equal(locked.nodes['auth-gate'].hidden, false);
+  await locked.nodes.player.events.ended();
+  await locked.nodes.next.onclick();
+  assert.equal(locked.nodes.player.src, undefined, 'Late audio events and controls must not load audio while locked');
+  await submit(locked, 'test-password');
+  assert.equal(locked.nodes.player.src, '/media/A.mp3', 'Logging back in must restore the paused selection');
+  assert.equal(locked.nodes.player.paused, true);
+  const lyricExpired = await browser(['A.mp3'], { lyricFetch: async () => ({ ok: false, status: 401 }) });
+  await lyricExpired.nodes.next.onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(lyricExpired.nodes['app-content'].hidden, true);
+  assert.equal(lyricExpired.nodes.player.src, undefined);
+  let finishRefresh;
+  const delayedRefresh = await browser(['A.mp3']);
+  // Delay JSON parsing after headers arrive, then lock before the body resolves.
+  const realFetch = delayedRefresh.sandbox.fetch;
+  delayedRefresh.sandbox.fetch = async (url, init) => url === 'api/tracks'
+    ? { ok: true, headers: { get: () => 'test-library' }, json: () => new Promise(resolve => { finishRefresh = resolve; }) }
+    : realFetch(url, init);
+  const oldRefresh = delayedRefresh.nodes.refresh.onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  await delayedRefresh.nodes.logout.onclick();
+  finishRefresh([{ name: 'Stale.mp3', url: '/media/Stale.mp3' }]);
+  await oldRefresh;
+  assert.equal(delayedRefresh.nodes['app-content'].hidden, true);
+  assert.equal(delayedRefresh.nodes.player.src, undefined);
+  const loginLogoutRace = await browser(['A.mp3'], { authenticated: false });
+  const raceFetch = loginLogoutRace.sandbox.fetch;
+  let finishLoginRefresh, finishLogout;
+  loginLogoutRace.sandbox.fetch = async (url, init) => {
+    if (url === 'api/tracks') return new Promise(resolve => { finishLoginRefresh = resolve; });
+    if (url === 'api/auth/logout') return new Promise(resolve => { finishLogout = resolve; });
+    return raceFetch(url, init);
+  };
+  const pendingLogin = submit(loginLogoutRace, 'test-password');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(loginLogoutRace.nodes['app-content'].hidden, false);
+  const pendingLogout = loginLogoutRace.nodes.logout.onclick();
+  finishLoginRefresh({ ok: true, headers: { get: () => 'test-library' }, json: async () => [] });
+  await pendingLogin;
+  assert.equal(loginLogoutRace.nodes['auth-submit'].disabled, true, 'An old login must not enable submission while logout is clearing the cookie');
+  finishLogout({ ok: true });
+  await pendingLogout;
+  assert.equal(loginLogoutRace.nodes['auth-submit'].disabled, false);
+  let expire = false;
+  const expiry = await browser(['A.mp3'], { trackFetch: () => expire
+    ? { ok: false, status: 401 } : { ok: true, headers: { get: () => 'test-library' }, json: async () => [] } });
+  expire = true;
+  await expiry.nodes.refresh.onclick();
+  assert.equal(expiry.nodes['app-content'].hidden, true);
+  assert.match(expiry.nodes['auth-error'].textContent, /登录状态已失效/);
+  for (const password of ['密码🔑', 'a'.repeat(80)]) {
+    const unicode = await browser(['A.mp3'], { authenticated: false, password });
+    await submit(unicode, password);
+    assert.equal(unicode.nodes['app-content'].hidden, false, 'Pure JS proof must match Node crypto including UTF-8 and long HMAC keys');
+  }
+  const limited = await browser([], { authenticated: false, loginStatus: 429 });
+  await submit(limited, 'test-password');
+  assert.match(limited.nodes['auth-error'].textContent, /尝试次数过多/);
+  const offlineAuth = await browser([], { authOffline: true });
+  assert.equal(offlineAuth.nodes['app-content'].hidden, true);
+  assert.match(offlineAuth.nodes['auth-error'].textContent, /无法连接服务器/);
+  const disabledAuthStorage = await browser(['A.mp3'], { authenticated: false, brokenStorage: true });
+  await submit(disabledAuthStorage, 'test-password');
+  assert.equal(disabledAuthStorage.nodes['app-content'].hidden, false);
+  for (const length of [0, 3, 55, 56, 63, 64, 65, 128, 1000]) {
+    const input = Uint8Array.from({ length }, (_, i) => i % 256);
+    assert.equal(Buffer.from(disabledAuthStorage.sandbox.sha256(input)).toString('hex'), crypto.createHash('sha256').update(input).digest('hex'));
+  }
   const stable = await browser(['A.mp3', 'B.mp3', 'C.mp3', 'D.mp3']);
   const s = stable.nodes;
   const stateKey = 'mp3-player-state-v1';

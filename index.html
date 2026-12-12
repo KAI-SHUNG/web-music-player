@@ -6,6 +6,7 @@
 <style>
   :root { color-scheme: light; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: #263449; background: #f1f3f6; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { max-width: 850px; margin: 48px auto; padding: 0 24px 32px; }
   .card { background: #fff; border: 1px solid #e5e9ef; border-radius: 14px; box-shadow: 0 4px 18px #22304a06; }
   .player-card { padding: 26px; margin-bottom: 22px; }
@@ -16,6 +17,19 @@
   @keyframes record-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .record svg { animation: none; } }
   .now-copy { min-width: 0; }
+  #logout { margin-left: auto; flex-shrink: 0; padding: 5px 9px; min-height: 32px; border: 0; color: #687588; font-size: .8rem; }
+  #auth-gate { max-width: 380px; margin: min(16vh, 120px) auto 0; padding: 32px; }
+  .auth-lock { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 22px; border-radius: 12px; color: #1875ea; background: #edf4ff; }
+  .auth-lock svg { width: 23px; height: 23px; }
+  #auth-gate h1 { margin: 0; font-size: 1.5rem; font-weight: 650; letter-spacing: -.025em; }
+  .auth-intro { margin: 6px 0 24px; color: #687588; font-size: .9375rem; }
+  #auth-gate label { display: block; margin-bottom: 8px; font-size: .875rem; font-weight: 500; }
+  #auth-password { width: 100%; min-height: 46px; padding: 10px 12px; font: inherit; color: inherit; background: #f8fafc; border: 1px solid #dce3ed; border-radius: 8px; }
+  #auth-password:focus-visible { outline: 2px solid #1875ea; outline-offset: 2px; background: #fff; }
+  #auth-submit { width: 100%; margin-top: 16px; color: #fff; border-color: #1875ea; background: #1875ea; }
+  #auth-submit:hover { background: #0962d2; }
+  #auth-submit:disabled { opacity: .55; cursor: wait; }
+  #auth-error { min-height: 24px; margin: 12px 0 0; color: #b54545; font-size: .8125rem; }
   .eyebrow { margin: 0 0 3px; color: #687588; font-size: .875rem; }
   #now { font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
   audio { display: none; }
@@ -106,11 +120,24 @@
   }
 </style>
 <body>
-<main>
+<section id="auth-gate" class="card" aria-labelledby="auth-title" hidden>
+  <div class="auth-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg></div>
+  <h1 id="auth-title">登录听歌</h1>
+  <p class="auth-intro">输入访问密码，开启你的音乐。</p>
+  <form id="auth-form">
+    <label for="auth-password">访问密码</label>
+    <input id="auth-password" type="password" name="password" autocomplete="current-password" placeholder="请输入密码" maxlength="1024">
+    <button id="auth-submit" type="submit">登录</button>
+    <p id="auth-error" role="alert"></p>
+  </form>
+  <noscript>请启用 JavaScript 后登录听歌。</noscript>
+</section>
+<main id="app-content" hidden>
   <section class="card player-card" aria-label="播放器">
     <div class="now-heading">
       <div class="record" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12a6 6 0 0 1 6-6m0 12a6 6 0 0 0 6-6"/></svg></div>
       <div class="now-copy"><p class="eyebrow">当前歌曲</p><div id="now" aria-live="polite">选择一首歌曲开始播放</div></div>
+      <button id="logout" type="button">退出登录</button>
     </div>
     <audio id="player" preload="metadata"></audio>
     <div class="progress-row">
@@ -164,6 +191,85 @@
   </section>
 </main>
 <script>
+  // Portable SHA-256 / HMAC / PBKDF2: also works on LAN HTTP without Web Crypto.
+  const SHA256_K = new Uint32Array([
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+  function sha256(bytes, initial, prefix = 0, raw = false) {
+    const state = new Uint32Array(initial || [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+    const data = new Uint8Array(raw ? bytes.length : Math.ceil((bytes.length + 9) / 64) * 64);
+    data.set(bytes);
+    if (!raw) {
+      data[bytes.length] = 0x80;
+      const bits = (prefix + bytes.length) * 8;
+      const view = new DataView(data.buffer);
+      view.setUint32(data.length - 8, Math.floor(bits / 0x100000000));
+      view.setUint32(data.length - 4, bits >>> 0);
+    }
+    const words = new Uint32Array(64), view = new DataView(data.buffer);
+    const r = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let offset = 0; offset < data.length; offset += 64) {
+      for (let i = 0; i < 16; i++) words[i] = view.getUint32(offset + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const x = words[i - 15], y = words[i - 2];
+        words[i] = words[i - 16] + (r(x,7) ^ r(x,18) ^ (x >>> 3)) + words[i - 7] + (r(y,17) ^ r(y,19) ^ (y >>> 10));
+      }
+      let [a,b,c,d,e,f,g,h] = state;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (h + (r(e,6) ^ r(e,11) ^ r(e,25)) + ((e & f) ^ (~e & g)) + SHA256_K[i] + words[i]) >>> 0;
+        const t2 = ((r(a,2) ^ r(a,13) ^ r(a,22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+        h=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=b; b=a; a=(t1+t2)>>>0;
+      }
+      [a,b,c,d,e,f,g,h].forEach((value, i) => { state[i] += value; });
+    }
+    if (raw) return state;
+    const result = new Uint8Array(32), output = new DataView(result.buffer);
+    state.forEach((value, i) => output.setUint32(i * 4, value));
+    return result;
+  }
+  function hmacSha256(key) {
+    if (key.length > 64) key = sha256(key);
+    const inner = new Uint8Array(64).fill(0x36), outer = new Uint8Array(64).fill(0x5c);
+    key.forEach((value, i) => { inner[i] ^= value; outer[i] ^= value; });
+    const inside = sha256(inner, null, 0, true), outside = sha256(outer, null, 0, true);
+    return message => sha256(sha256(message, inside, 64), outside, 64);
+  }
+  function utf8(text) {
+    const bytes = [];
+    for (const char of text) {
+      let c = char.codePointAt(0);
+      if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;
+      if (c < 0x80) bytes.push(c);
+      else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0x10000) bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return new Uint8Array(bytes);
+  }
+  async function passwordProof(password, challenge) {
+    const { salt, iterations, nonce } = challenge;
+    if (typeof salt !== 'string' || !/^(?:[a-f0-9]{2}){16,64}$/i.test(salt)
+        || !Number.isInteger(iterations) || iterations < 1 || iterations > 1000000 || typeof nonce !== 'string') throw Error('Invalid challenge');
+    const prf = hmacSha256(utf8(password));
+    const block = new Uint8Array(salt.length / 2 + 4);
+    for (let i = 0; i < salt.length / 2; i++) block[i] = parseInt(salt.slice(i * 2, i * 2 + 2), 16);
+    block[block.length - 1] = 1; // PBKDF2 needs one 32-byte output block.
+    let u = prf(block);
+    const derived = new Uint8Array(u);
+    for (let round = 1; round < iterations; round++) {
+      u = prf(u);
+      for (let i = 0; i < 32; i++) derived[i] ^= u[i];
+      if (round % 1000 === 0 && typeof setTimeout === 'function') await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    return Array.from(hmacSha256(derived)(utf8(nonce)), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
   const player = document.querySelector('#player');
   const record = document.querySelector('.record');
   const playButton = document.querySelector('#toggle-play');
@@ -207,6 +313,111 @@
   let scrubbing = false;
   let centeredLyric = -2, manualScrollUntil = 0, manualPointer = false, manualTouch = false;
   let lyricScrollFrame = null;
+  const AUTH_KEY = 'mp3-player-auth-v1';
+  const appContent = document.querySelector('#app-content');
+  const authGate = document.querySelector('#auth-gate');
+  const authPassword = document.querySelector('#auth-password');
+  const authSubmit = document.querySelector('#auth-submit');
+  const authError = document.querySelector('#auth-error');
+  let authenticated = false, stateRestored = false, authEpoch = 0, credential = null;
+  try {
+    const stored = JSON.parse(localStorage.getItem(AUTH_KEY));
+    if (stored && typeof stored.token === 'string' && Number.isFinite(stored.expiresAt) && stored.expiresAt > Date.now()) credential = stored;
+  } catch { /* Cookie authentication still works without localStorage. */ }
+  function storeCredential(value) {
+    credential = value;
+    try {
+      if (value) localStorage.setItem(AUTH_KEY, JSON.stringify(value));
+      else localStorage.removeItem(AUTH_KEY);
+    } catch { /* Retain the in-memory credential and HttpOnly cookie. */ }
+  }
+  function authHeaders() { return credential ? { Authorization: 'Bearer ' + credential.token } : {}; }
+  function lockPlayer(message = '') {
+    player.pause();
+    authenticated = false;
+    stateRestored = false;
+    ++authEpoch; ++refreshRequest; ++lyricRequest;
+    player.removeAttribute('src');
+    player.load();
+    resetLyricFollow();
+    record.classList.toggle('is-playing', false);
+    storeCredential(null);
+    appContent.hidden = true;
+    authGate.hidden = false;
+    authPassword.value = '';
+    authError.textContent = message;
+    authSubmit.disabled = false;
+    authSubmit.textContent = '登录';
+    authPassword.focus();
+  }
+  async function unlockPlayer() {
+    authenticated = true;
+    authGate.hidden = true;
+    appContent.hidden = false;
+    authError.textContent = '';
+    if (!stateRestored) restorePlayerState();
+    await refresh();
+  }
+  document.querySelector('#auth-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (authSubmit.disabled) return;
+    const password = authPassword.value;
+    if (!password) { authError.textContent = '请输入访问密码'; authPassword.focus(); return; }
+    const epoch = ++authEpoch;
+    authSubmit.disabled = true;
+    authSubmit.textContent = '正在登录…';
+    authError.textContent = '';
+    try {
+      const challengeResponse = await fetch('api/auth/challenge', { cache: 'no-store' });
+      if (!challengeResponse.ok) throw Error('Network');
+      const challenge = await challengeResponse.json();
+      const proof = await passwordProof(password, challenge);
+      if (epoch !== authEpoch) return;
+      const response = await fetch('api/auth/login', { method: 'POST', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nonce: challenge.nonce, proof }) });
+      if (epoch !== authEpoch) return;
+      if (!response.ok) {
+        authError.textContent = response.status === 429 ? '尝试次数过多，请稍后再试'
+          : response.status === 401 ? '密码错误，请重试' : '无法连接服务器，请稍后重试';
+        return;
+      }
+      const result = await response.json();
+      if (epoch !== authEpoch) return;
+      storeCredential({ token: result.token, expiresAt: result.expiresAt });
+      authPassword.value = '';
+      await unlockPlayer();
+    } catch {
+      if (epoch === authEpoch) authError.textContent = '无法连接服务器，请稍后重试';
+    } finally {
+      if (epoch === authEpoch) {
+        authSubmit.disabled = false;
+        authSubmit.textContent = '登录';
+      }
+    }
+  });
+  document.querySelector('#logout').onclick = async () => {
+    lockPlayer();
+    // Keep the gate locked until the cookie-clearing request completes.
+    authSubmit.disabled = true;
+    try { await fetch('api/auth/logout', { method: 'POST', cache: 'no-store' }); }
+    catch { authError.textContent = '无法连接服务器，请稍后重试退出登录'; }
+    finally { authSubmit.disabled = false; }
+  };
+  async function initializeAuth() {
+    const epoch = ++authEpoch;
+    appContent.hidden = true;
+    authGate.hidden = true;
+    try {
+      const response = await fetch('api/auth/status', { cache: 'no-store', headers: authHeaders() });
+      if (!response.ok) throw Error('Network');
+      const result = await response.json();
+      if (epoch !== authEpoch) return;
+      if (result.authenticated) await unlockPlayer();
+      else lockPlayer();
+    } catch {
+      if (epoch === authEpoch) lockPlayer('无法连接服务器，请稍后重试');
+    }
+  }
 
   function formatTime(value) {
     const seconds = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
@@ -240,6 +451,7 @@
     sequenceIcon.toggleAttribute('hidden', shuffle);
   }
   async function togglePlayback() {
+    if (!authenticated) return;
     if (current < 0) return playNext();
     if (!player.paused && !player.ended) { player.pause(); return; }
     try { await player.play(); }
@@ -281,6 +493,7 @@
     } catch { return {}; }
   }
   function saveState(force = true) {
+    if (!authenticated || !stateRestored) return;
     if (!force && Date.now() - lastSavedAt < 1000) return;
     try {
       localStorage.setItem(STATE_KEY, JSON.stringify({
@@ -379,7 +592,7 @@
     shuffleReady = true;
   }
   async function play(index, remember = true, autoplay = true, position = 0, reason = 'select') {
-    if (!tracks.length) return;
+    if (!authenticated || !tracks.length) return;
     const next = (index + tracks.length) % tracks.length;
     if (remember && current >= 0 && next !== current) {
       history.push(tracks[current].url);
@@ -418,7 +631,7 @@
     }
   }
   function playNext() {
-    if (!tracks.length) return;
+    if (!authenticated || !tracks.length) return;
     while (upNext.length) {
       const url = upNext.shift();
       const index = tracks.findIndex(track => track.url === url);
@@ -436,6 +649,7 @@
     return play(tracks.findIndex(track => track.url === url), true, true, 0, 'next');
   }
   function playPrevious() {
+    if (!authenticated) return;
     function visit(index) {
       if (current >= 0 && current !== index) {
         forward.push(tracks[current].url);
@@ -469,9 +683,12 @@
     lyricStatus.textContent = '选择歌曲查看歌词';
   }
   async function refresh() {
+    if (!authenticated) return;
     const request = ++refreshRequest;
     try {
-      const response = await fetch('api/tracks', { cache: 'no-store' });
+      const response = await fetch('api/tracks', { cache: 'no-store', headers: authHeaders() });
+      if (request !== refreshRequest || !authenticated) return;
+      if (response.status === 401) { lockPlayer('登录状态已失效，请重新输入密码'); return; }
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json();
       if (request !== refreshRequest) return;
@@ -535,7 +752,9 @@
     lyricPanel.hidden = true;
     lyricStatus.textContent = '正在读取歌词…';
     try {
-      const response = await fetch(track.url.replace('/media/', '/lyrics/'), { cache: 'no-cache' });
+      const response = await fetch(track.url.replace('/media/', '/lyrics/'), { cache: 'no-cache', headers: authHeaders() });
+      if (request !== lyricRequest || !authenticated) return;
+      if (response.status === 401) { lockPlayer('登录状态已失效，请重新输入密码'); return; }
       if (!response.ok) throw new Error('No lyrics');
       const parsed = parseLrc(await response.text());
       if (request !== lyricRequest) return;
@@ -721,31 +940,37 @@
   player.addEventListener('error', () => { record.classList.toggle('is-playing', false); updatePlaybackUI(); notice.textContent = '音频读取失败或格式不受支持，请检查文件，或选择另一首。'; });
   window.addEventListener('pagehide', () => saveState());
 
-  const saved = readState();
-  try {
-    player.volume = Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 1;
-    player.muted = saved.muted === true;
-  } catch { /* Retain the browser's volume if programmatic volume is unavailable. */ }
+  function restorePlayerState() {
+    const saved = readState();
+    stateRestored = true;
+    history.length = 0; upNext.length = 0; forward.length = 0; shuffleOrder.length = 0;
+    current = -1;
+    try {
+      player.volume = Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 1;
+      player.muted = saved.muted === true;
+    } catch { /* Retain the browser's volume if programmatic volume is unavailable. */ }
+    setVolumeOpen(false);
+    updateVolumeUI();
+    tracks = validTracks(saved.tracks);
+    shuffle = saved.shuffle === true;
+    updateModeUI();
+    libraryId = typeof saved.libraryId === 'string' ? saved.libraryId : null;
+    search.value = typeof saved.query === 'string' ? saved.query.slice(0, 500) : '';
+    library.open = saved.expanded === true;
+    history.push(...(Array.isArray(saved.history) ? saved.history.filter(url => tracks.some(track => track.url === url)).slice(-200) : []));
+    upNext.push(...new Set(Array.isArray(saved.upNext) ? saved.upNext.filter(url => tracks.some(track => track.url === url)) : []));
+    forward.push(...(Array.isArray(saved.forward) ? saved.forward.filter(url => tracks.some(track => track.url === url)).slice(-200) : []));
+    shuffleOrder.push(...new Set(Array.isArray(saved.shuffleOrder) ? saved.shuffleOrder.filter(url => tracks.some(track => track.url === url)) : []));
+    shuffleReady = Array.isArray(saved.shuffleOrder);
+    renderLibrary();
+    const restored = tracks.findIndex(track => track.url === saved.currentUrl);
+    if (restored >= 0) play(restored, false, false, Number.isFinite(saved.position) && saved.position >= 0 ? saved.position : 0);
+    if (shuffle && !shuffleReady) { startShuffleRound(); saveState(); }
+    updateProgress();
+    updatePlaybackUI();
+  }
   setVolumeOpen(false);
-  updateVolumeUI();
-  tracks = validTracks(saved.tracks);
-  shuffle = saved.shuffle === true;
-  updateModeUI();
-  libraryId = typeof saved.libraryId === 'string' ? saved.libraryId : null;
-  search.value = typeof saved.query === 'string' ? saved.query.slice(0, 500) : '';
-  library.open = saved.expanded === true;
-  history.push(...(Array.isArray(saved.history) ? saved.history.filter(url => tracks.some(track => track.url === url)).slice(-200) : []));
-  upNext.push(...new Set(Array.isArray(saved.upNext) ? saved.upNext.filter(url => tracks.some(track => track.url === url)) : []));
-  forward.push(...(Array.isArray(saved.forward) ? saved.forward.filter(url => tracks.some(track => track.url === url)).slice(-200) : []));
-  shuffleOrder.push(...new Set(Array.isArray(saved.shuffleOrder) ? saved.shuffleOrder.filter(url => tracks.some(track => track.url === url)) : []));
-  shuffleReady = Array.isArray(saved.shuffleOrder);
-  renderLibrary();
-  const restored = tracks.findIndex(track => track.url === saved.currentUrl);
-  if (restored >= 0) play(restored, false, false, Number.isFinite(saved.position) && saved.position >= 0 ? saved.position : 0);
-  if (shuffle && !shuffleReady) { startShuffleRound(); saveState(); }
-  updateProgress();
-  updatePlaybackUI();
-  refresh();
+  initializeAuth();
 </script>
 </body>
 </html>
