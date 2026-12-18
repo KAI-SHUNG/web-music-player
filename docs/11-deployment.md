@@ -203,7 +203,15 @@ volumes:
 
 ## 7. 备份、独立升级与排查
 
-根目录的 `update.sh` 用于通过 `music-player.service` 部署的 Python 版。Rust 版按下文分别升级。
+根目录的 `update.sh` 用于已安装 Rust 版两项 systemd 服务的主机。脚本快进拉取当前分支，构建并安装二进制与 Web 资源，再重启服务并检查 `/api/v1/readyz` 和 `/config.json`。通过 `MUSIC_PLAYER_SERVER_URL` 和 `MUSIC_PLAYER_WEB_URL` 指定探活基址。
+
+Kaishung 通过 iStoreOS 的 Nginx 在 `https://tool.waterdr1p.com` 终止 TLS。网页转发到 `192.168.100.203:8000`，`/api/` 保留原路径转发到 `192.168.100.203:18081`。`MUSIC_WEB_API_BASE` 使用同源 `/api/v1`，API 转发关闭缓冲与缓存，并关闭该路径的请求日志以避免写入短票。升级命令如下。
+
+```bash
+MUSIC_PLAYER_SERVER_URL=http://192.168.100.203:18081 \
+MUSIC_PLAYER_WEB_URL=http://192.168.100.203:8000 \
+./update.sh
+```
 
 - **备份**：仅需备份 `/var/lib/music-player/backups/`（每日自动热备 `music.db`）；`covers/` 与曲库索引本身皆可从只读音乐目录随时无损重建。
 - **独立升级**：

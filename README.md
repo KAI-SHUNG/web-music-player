@@ -153,13 +153,13 @@ sudo systemctl stop music-player.service
 
 ## 更新
 
-通过 `music-player.service` 部署 Python 版后，以克隆仓库的普通用户运行：
+安装 Rust 版的 `music-player-server.service` 和 `music-player-web.service` 后，以克隆仓库的普通用户运行：
 
 ```bash
 ./update.sh
 ```
 
-脚本默认在自身所在的仓库更新当前分支，也可通过 `MUSIC_PLAYER_REPO_DIR` 指定部署仓库。已跟踪文件有本地改动时，脚本会退出。快进拉取成功后，脚本通过 `sudo` 重启 `music-player.service`，并检查该单元的运行状态。
+脚本快进拉取当前部署分支，构建并安装服务端、Web 托管程序和 PWA，再重启两项服务并检查 HTTP 响应。Kaishung 的转发与探活地址见 [部署与运维方案](docs/11-deployment.md#7-备份独立升级与排查)。
 
 ## 测试
 
@@ -185,7 +185,7 @@ node test_ui.cjs
 music-player/
 ├── server.py                  # HTTP、音频分段读取与歌词接口
 ├── index.html                 # 网页、播放状态和歌词同步
-├── update.sh                  # 更新并重启 Python 版 systemd 服务
+├── update.sh                  # 构建、安装并验证 Rust 服务端和 Web
 ├── test_server.py             # HTTP 集成测试
 ├── test_ui.cjs                # 前端逻辑测试
 ├── deploy/music-player.service  # systemd 示例
