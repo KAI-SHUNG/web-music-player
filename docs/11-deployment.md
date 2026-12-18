@@ -203,9 +203,7 @@ volumes:
 
 ## 7. 备份、独立升级与排查
 
-已配置上述两项 systemd 服务后，可以在部署仓库根目录以普通用户运行 `./update.sh`。部署机器需要 Bash、Git、Rust 工具链（含 `wasm32-unknown-unknown`）、Trunk、curl 和 sudo 权限。脚本发现已跟踪文件有本地改动时会退出。拉取与全部构建成功后，它才会安装产物并重启服务。
-
-默认从脚本所在目录更新当前分支配置的上游，可通过 `MUSIC_PLAYER_REPO_DIR` 指向其他部署仓库。自定义监听地址时，将 `MUSIC_PLAYER_SERVER_URL` 和 `MUSIC_PLAYER_WEB_URL` 设为不带尾部斜杠的 HTTP 基址。脚本分别探测 `/api/v1/readyz` 和 `/config.json`。
+根目录的 `update.sh` 用于通过 `music-player.service` 部署的 Python 版。Rust 版按下文分别升级。
 
 - **备份**：仅需备份 `/var/lib/music-player/backups/`（每日自动热备 `music.db`）；`covers/` 与曲库索引本身皆可从只读音乐目录随时无损重建。
 - **独立升级**：
