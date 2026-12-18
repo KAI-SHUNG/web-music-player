@@ -1,0 +1,32 @@
+[server]
+bind = "127.0.0.1"
+port = 8081
+request_timeout_secs = 30
+max_body_bytes = 262144
+
+[cors]
+allowed_origins = ["https://music.example.com"]
+
+[library]
+music_dir = "/srv/music"
+# lyrics_dir = "/srv/music/Lyrics"
+# covers_dir = ""
+recursive = false
+extensions = ["mp3", "flac", "m4a", "ogg", "opus", "wav"]
+scan_on_startup = true
+
+[storage]
+data_dir = "/var/lib/music-player"
+cover_jpeg_quality = 85
+
+[auth]
+# Generate via: music-player-server hash-password
+password_hash = "$argon2id$v=19$m=19456,t=2,p=1$replace-me"
+session_ttl_days = 90
+media_token_ttl_secs = 14400
+login_max_failures = 10
+login_window_secs = 300
+
+[log]
+level = "info"
+format = "text"

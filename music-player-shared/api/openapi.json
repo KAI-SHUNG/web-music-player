@@ -1,0 +1,1244 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MusicPlayer API",
+    "description": "Unified /api/v1 HTTP contract for Web, iOS PWA, and Windows clients.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "crate::api::auth"
+        ],
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid password"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "crate::api::auth"
+        ],
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/auth/session": {
+      "get": {
+        "tags": [
+          "crate::api::auth"
+        ],
+        "operationId": "session",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/ticket": {
+      "post": {
+        "tags": [
+          "crate::api::events"
+        ],
+        "operationId": "issue_ticket",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SseTicketResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/healthz": {
+      "get": {
+        "tags": [
+          "crate::api::system"
+        ],
+        "operationId": "healthz",
+        "responses": {
+          "200": {
+            "description": "Alive",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/refresh": {
+      "post": {
+        "tags": [
+          "crate::api::tracks"
+        ],
+        "operationId": "refresh_library",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/token": {
+      "post": {
+        "tags": [
+          "crate::api::auth"
+        ],
+        "operationId": "issue_media_token",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meta": {
+      "get": {
+        "tags": [
+          "crate::api::system"
+        ],
+        "operationId": "meta",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/readyz": {
+      "get": {
+        "tags": [
+          "crate::api::system"
+        ],
+        "operationId": "readyz",
+        "responses": {
+          "200": {
+            "description": "Ready",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "tags": [
+          "crate::api::sessions"
+        ],
+        "operationId": "list_sessions",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}": {
+      "delete": {
+        "tags": [
+          "crate::api::sessions"
+        ],
+        "operationId": "revoke_session",
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "crate::api::sessions"
+        ],
+        "operationId": "rename_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "tags": [
+          "crate::api::settings"
+        ],
+        "operationId": "get_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "crate::api::settings"
+        ],
+        "operationId": "patch_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchServerSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/state": {
+      "get": {
+        "tags": [
+          "crate::api::state"
+        ],
+        "operationId": "get_state",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackStateDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved state yet"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "crate::api::state"
+        ],
+        "operationId": "put_state",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePlaybackStateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackStateDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tokens": {
+      "post": {
+        "tags": [
+          "crate::api::sessions"
+        ],
+        "operationId": "create_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tracks": {
+      "get": {
+        "tags": [
+          "crate::api::tracks"
+        ],
+        "operationId": "list_tracks",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tracks/{id}": {
+      "get": {
+        "tags": [
+          "crate::api::tracks"
+        ],
+        "operationId": "get_track",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Track"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tracks/{id}/lyrics": {
+      "get": {
+        "tags": [
+          "crate::api::media"
+        ],
+        "operationId": "get_lyrics",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lyrics"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AudioFormat": {
+        "type": "string",
+        "enum": [
+          "mp3",
+          "flac",
+          "m4a",
+          "ogg",
+          "opus",
+          "wav"
+        ]
+      },
+      "CoverSize": {
+        "type": "string",
+        "description": "Allowed square cover thumbnail sizes (always JPEG or PNG; never SVG).",
+        "enum": [
+          "Small",
+          "Medium",
+          "Large"
+        ]
+      },
+      "CreateTokenRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "expires_in_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateTokenResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "session"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionInfo"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "DeviceInfo": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeviceKind": {
+        "type": "string",
+        "enum": [
+          "web",
+          "win",
+          "cli",
+          "api"
+        ]
+      },
+      "ErrorBody": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "details": {},
+          "message": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "bad_request",
+          "unauthorized",
+          "invalid_password",
+          "forbidden",
+          "not_found",
+          "track_not_found",
+          "lyrics_not_found",
+          "scan_in_progress",
+          "range_not_satisfiable",
+          "validation_failed",
+          "rate_limited",
+          "internal",
+          "unavailable"
+        ]
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        }
+      },
+      "LockScreenLyricsMode": {
+        "type": "string",
+        "enum": [
+          "artist_line",
+          "title_line",
+          "off"
+        ]
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "password",
+          "device"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceInfo"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoginResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "token_type",
+          "session",
+          "media_token"
+        ],
+        "properties": {
+          "media_token": {
+            "$ref": "#/components/schemas/MediaTokenResponse"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionInfo"
+          },
+          "token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string"
+          }
+        }
+      },
+      "LyricResponse": {
+        "type": "object",
+        "required": [
+          "track_id",
+          "source",
+          "lyrics_hash",
+          "raw_lrc"
+        ],
+        "properties": {
+          "lyrics_hash": {
+            "type": "string"
+          },
+          "raw_lrc": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LyricSource"
+          },
+          "track_id": {
+            "$ref": "#/components/schemas/TrackId"
+          }
+        }
+      },
+      "LyricSource": {
+        "type": "string",
+        "enum": [
+          "external_lrc",
+          "embedded_synced",
+          "embedded_unsynced"
+        ]
+      },
+      "MediaTokenResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "token": {
+            "type": "string"
+          },
+          "ttl_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "MetaResponse": {
+        "type": "object",
+        "required": [
+          "name",
+          "server_version",
+          "api_version",
+          "min_client_version",
+          "features",
+          "supported_formats",
+          "server_time"
+        ],
+        "properties": {
+          "api_version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "min_client_version": {
+            "$ref": "#/components/schemas/MinClientVersions"
+          },
+          "name": {
+            "type": "string"
+          },
+          "server_time": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "server_version": {
+            "type": "string"
+          },
+          "supported_formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudioFormat"
+            }
+          }
+        }
+      },
+      "MinClientVersions": {
+        "type": "object",
+        "required": [
+          "web",
+          "win"
+        ],
+        "properties": {
+          "web": {
+            "type": "string"
+          },
+          "win": {
+            "type": "string"
+          }
+        }
+      },
+      "PatchServerSettings": {
+        "type": "object",
+        "properties": {
+          "default_lock_screen_lyrics": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LockScreenLyricsMode"
+              }
+            ]
+          },
+          "watch_library": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlaybackMode": {
+        "type": "string",
+        "enum": [
+          "sequential",
+          "shuffle",
+          "repeat_one"
+        ]
+      },
+      "PlaybackStateDto": {
+        "type": "object",
+        "required": [
+          "library_id",
+          "position_secs",
+          "mode",
+          "updated_by_device",
+          "updated_at"
+        ],
+        "properties": {
+          "current_track_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrackId"
+              }
+            ]
+          },
+          "library_id": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/PlaybackMode"
+          },
+          "position_secs": {
+            "type": "number",
+            "format": "double"
+          },
+          "up_next": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "updated_by_device": {
+            "type": "string"
+          }
+        }
+      },
+      "RefreshSummary": {
+        "type": "object",
+        "required": [
+          "library_id",
+          "library_rev",
+          "added",
+          "updated",
+          "removed",
+          "total",
+          "duration_ms"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "library_id": {
+            "type": "string"
+          },
+          "library_rev": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updated": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "RenameSessionRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ServerSettings": {
+        "type": "object",
+        "required": [
+          "default_lock_screen_lyrics",
+          "watch_library",
+          "updated_at"
+        ],
+        "properties": {
+          "default_lock_screen_lyrics": {
+            "$ref": "#/components/schemas/LockScreenLyricsMode"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "watch_library": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SessionId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "Session or API token identifier (UUIDv7 on server)."
+      },
+      "SessionInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "created_at",
+          "last_seen_at"
+        ],
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/SessionId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "last_seen_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SessionListResponse": {
+        "type": "object",
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionInfo"
+            }
+          }
+        }
+      },
+      "SseHello": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "library_id",
+          "library_rev",
+          "server_time"
+        ],
+        "properties": {
+          "library_id": {
+            "type": "string"
+          },
+          "library_rev": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "server_time": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "session_id": {
+            "$ref": "#/components/schemas/SessionId"
+          }
+        }
+      },
+      "SseLibraryChanged": {
+        "type": "object",
+        "required": [
+          "library_id",
+          "library_rev",
+          "added",
+          "removed"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "library_id": {
+            "type": "string"
+          },
+          "library_rev": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SseSessionRevoked": {
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "properties": {
+          "session_id": {
+            "$ref": "#/components/schemas/SessionId"
+          }
+        }
+      },
+      "SseStateChanged": {
+        "type": "object",
+        "required": [
+          "origin_session",
+          "updated_at"
+        ],
+        "properties": {
+          "origin_session": {
+            "$ref": "#/components/schemas/SessionId"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "SseTicketResponse": {
+        "type": "object",
+        "required": [
+          "ticket",
+          "expires_in"
+        ],
+        "properties": {
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ticket": {
+            "type": "string"
+          }
+        }
+      },
+      "Timestamp": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Absolute instant in time serialized as RFC 3339 (UTC `Z` or offset).",
+        "example": "2026-12-18T17:20:00Z"
+      },
+      "Track": {
+        "type": "object",
+        "required": [
+          "id",
+          "file_name",
+          "rel_path",
+          "title",
+          "format",
+          "file_size",
+          "has_cover",
+          "has_lyrics",
+          "added_at",
+          "mtime_ms"
+        ],
+        "properties": {
+          "added_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bitrate_kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "cover_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "file_size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "format": {
+            "$ref": "#/components/schemas/AudioFormat"
+          },
+          "has_cover": {
+            "type": "boolean"
+          },
+          "has_lyrics": {
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/TrackId"
+          },
+          "lyrics_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mtime_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rel_path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TrackId": {
+        "type": "string",
+        "description": "Deterministic track identifier derived from canonical relative POSIX path: `trk_<24 lowercase hex>`.",
+        "example": "trk_8f1c9a02b3d4e5f6a7b8c9d0"
+      },
+      "TrackListResponse": {
+        "type": "object",
+        "required": [
+          "library_id",
+          "library_rev",
+          "total",
+          "tracks"
+        ],
+        "properties": {
+          "library_id": {
+            "type": "string"
+          },
+          "library_rev": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          }
+        }
+      },
+      "TrackSort": {
+        "type": "string",
+        "enum": [
+          "added_asc",
+          "name_asc",
+          "title_asc",
+          "artist_asc",
+          "mtime_desc"
+        ]
+      },
+      "UpdatePlaybackStateRequest": {
+        "type": "object",
+        "required": [
+          "library_id",
+          "position_secs",
+          "mode"
+        ],
+        "properties": {
+          "current_track_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrackId"
+              }
+            ]
+          },
+          "library_id": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/PlaybackMode"
+          },
+          "position_secs": {
+            "type": "number",
+            "format": "double"
+          },
+          "up_next": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}
