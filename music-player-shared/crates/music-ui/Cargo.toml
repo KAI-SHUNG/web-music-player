@@ -1,0 +1,11 @@
+[package]
+name = "music-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+music-protocol = { path = "../music-protocol" }
+music-core = { path = "../music-core" }
+leptos.workspace = true

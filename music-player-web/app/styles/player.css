@@ -1,0 +1,123 @@
+/* Volume popover & lyrics scroll shell — verbatim from original music-player/index.html */
+
+#volume-control {
+  position: relative;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+#volume-button[aria-expanded="true"] {
+  color: #1162ce;
+  background: #edf4ff;
+}
+
+#volume-popup {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 2;
+  width: 154px;
+  padding: 10px 14px;
+  background: #fff;
+  border: 1px solid #e5e9ef;
+  border-radius: 8px;
+  box-shadow: 0 6px 22px #22304a16;
+}
+
+#volume-popup::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 14px;
+}
+
+#volume {
+  --volume: 100%;
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+#volume::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(to right, #1875ea var(--volume), #dde5ef var(--volume));
+}
+
+#volume::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -3px;
+  border: 0;
+  border-radius: 50%;
+  background: #1875ea;
+}
+
+#volume::-moz-range-track {
+  height: 4px;
+  border-radius: 99px;
+  background: #dde5ef;
+}
+
+#volume::-moz-range-progress {
+  height: 4px;
+  border-radius: 99px;
+  background: #1875ea;
+}
+
+#volume::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: #1875ea;
+}
+
+#volume:focus-visible {
+  outline: 2px solid #1875ea;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+@media (pointer: coarse) {
+  .transport .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  #volume {
+    height: 44px;
+  }
+}
+
+#lyrics {
+  position: relative;
+  height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-behavior: auto;
+}
+
+#lyrics::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+#lyrics:focus-visible {
+  outline: 2px solid #91baff;
+  outline-offset: -2px;
+}

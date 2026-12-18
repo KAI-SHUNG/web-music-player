@@ -1,0 +1,23 @@
+/* Authoritative design tokens faithfully preserving the original music-player UI */
+:root {
+  --bg: #F1F2F8;
+  --card-bg: #FFFFFF;
+  color-scheme: light;
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #263449;
+  background: var(--bg);
+}
+
+:root[data-theme="dark"] {
+  --bg: #010101;
+  --card-bg: #1C1C1E;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}

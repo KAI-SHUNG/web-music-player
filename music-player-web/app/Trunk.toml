@@ -1,0 +1,11 @@
+[build]
+target = "index.html"
+dist = "dist"
+public_url = "/"
+
+[watch]
+watch = ["src", "styles", "public", "index.html"]
+
+[serve]
+port = 8080
+open = false

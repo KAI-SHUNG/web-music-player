@@ -4,6 +4,7 @@ members = [
     "crates/music-protocol",
     "crates/music-core",
     "crates/music-client",
+    "crates/music-ui",
 ]
 
 [workspace.package]
@@ -23,3 +24,4 @@ async-trait = "0.1"
 urlencoding = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 gloo-net = { version = "0.6", features = ["http", "json"] }
+leptos = { version = "0.7" }
