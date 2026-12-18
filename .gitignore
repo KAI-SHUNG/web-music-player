@@ -10,3 +10,10 @@ __pycache__/
 *.LRC
 .DS_Store
 Thumbs.db
+target/
+music-player-web/app/dist/
+music-player-win/ui/dist/
+*.db
+*.db-wal
+*.db-shm
+secret.key

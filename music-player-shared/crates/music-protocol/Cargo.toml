@@ -1,0 +1,19 @@
+[package]
+name = "music-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+openapi = ["dep:utoipa"]
+uuid-v7 = ["uuid/v7"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+jiff.workspace = true
+utoipa = { workspace = true, optional = true }

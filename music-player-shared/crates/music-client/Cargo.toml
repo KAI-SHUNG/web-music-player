@@ -1,0 +1,21 @@
+[package]
+name = "music-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+native = ["dep:reqwest"]
+wasm = ["dep:gloo-net"]
+
+[dependencies]
+music-protocol = { path = "../music-protocol" }
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+urlencoding.workspace = true
+reqwest = { workspace = true, optional = true }
+gloo-net = { workspace = true, optional = true }

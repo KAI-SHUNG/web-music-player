@@ -1,0 +1,23 @@
+[package]
+name = "music-player-server"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.85"
+
+[workspace]
+
+[dependencies]
+music-protocol = { path = "../music-player-shared/crates/music-protocol", features = ["openapi", "uuid-v7"] }
+async-trait = "0.1"
+tokio = { version = "1", features = ["full"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jiff = { version = "0.2", default-features = false, features = ["std", "alloc", "serde"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+sha2 = "0.10"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
