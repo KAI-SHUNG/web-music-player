@@ -118,8 +118,10 @@ iOS Safari / PWA 开发中最著名的坑是“锁屏按耳机下一首，结果
    - 每次 `play`、`playing`、`pause`、`ended`、`seeked`、`loadedmetadata` 事件中，严格同步 `navigator.mediaSession.playbackState` 与 `navigator.mediaSession.setPositionState({ duration, playbackRate, position })`（仅在 `duration.is_finite() && duration > 0.0 && position <= duration` 时调用，防止抛 `TypeError`）。
 3. **单元素复用切歌（切歌不断流焦点）**：
    - 全程复用**同一个**已由用户手势激活的 `<audio>` DOM 元素，切歌时只更换 `audio.src` 并立即 `audio.play()`，**绝不在切歌时销毁重建 `<audio>` 标签**，避免丢失 iOS 已授予的音频会话焦点（Audio Session Ownership）。
-4. **切歌期间不将 `playbackState` 瞬时清空为 `"none"`**：
-   - 自动连播下一首或耳机切歌时，短暂加载期间保持元数据更新与 `"playing"` 过渡态，只有真正退出登录或手动清空曲库时才设为 `"none"` 并清空 `metadata`，防止 iOS 判定本应用已结束播放从而把耳机控制权移交给系统默认音乐 App。
+4. **切歌期间保持系统媒体会话**：
+   - 支持 Audio Session API 的浏览器通过 `navigator.audioSession.type = "playback"` 声明音乐播放用途。
+   - 自然曲终时，浏览器可能先派发 `pause` 再派发 `ended`。曲终触发的 `pause` 交由 `ended` 处理，连播期间保持 `"playing"`。手动暂停或播放失败时更新为 `"paused"`。退出登录或清空曲库时设置为 `"none"` 并清空元数据。
+   - 下一首的 `audio.play()` 紧接在替换音源后同步调用，随后更新系统卡片、保存进度并异步读取歌词。
 
 ---
 
@@ -197,7 +199,7 @@ Web 开发者在给鉴权音乐系统做 iOS 锁屏封面时，常踩三个必�
 
 > [!IMPORTANT]
 > **必须如实知晓的 iOS 系统行为边界**：
-> - **息屏连续播歌 & 耳机切歌**：由 iOS 原生 `<audio>` 媒体管线与 `MediaSession` 负责，**后台可靠运行**（注意：部分 iOS 版本在 PWA 切歌瞬间需要复用同一 `<audio>` 元素且避免长时间异步阻塞 `nexttrack` 回调，因此 `WebServices` 在 `nexttrack` 回调内必须以**已预缓存的 `mp_m_` 短票同步拼接下一首 URL 并立刻调用 `audio.play()`**，不可在 `nexttrack` 回调中先发异步网络请求再调用 `play()`！）。
+> - **息屏连续播歌与耳机切歌**依赖 iOS 继续调度网页媒体回调。主屏幕 PWA 的连播仍需按目标 iOS 版本真机验收。WebKit 已记录曲终后需回到前台才能续播的情况。[WebKit 缺陷 261858](https://bugs.webkit.org/show_bug.cgi?id=261858)
 > - **息屏后的歌词实时刷新**：
 >   - 屏幕点亮（锁屏界面可见 / 控制中心下拉 / 灵动岛展开）时，iOS 通常允许 `<audio>` 的 `timeupdate` 回调继续触发（约 0.5–1s 精度），通知卡片歌词随之滚动更新；
 >   - 设备长时间**完全黑屏深度休眠**后，iOS WebKit 为省电可能会对后台页面 JS 回调降频甚至短暂挂起；当用户再次抬腕亮屏或切歌时，页面恢复调度并立即对齐当前歌词行。

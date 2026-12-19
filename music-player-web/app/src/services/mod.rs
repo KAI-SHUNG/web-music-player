@@ -169,7 +169,12 @@ impl WebServices {
                 }
                 svc.sync_media_position();
             }
-            AudioEvent::Pause => {
+            AudioEvent::Pause { ended } => {
+                // A natural finish dispatches pause before ended. Keep the system media
+                // session playing until the ended handler can start the next track.
+                if ended || !svc.audio.is_paused() {
+                    return;
+                }
                 svc.store.is_playing.set(false);
                 svc.media_session
                     .update_playback_state(MediaPlaybackState::Paused);
@@ -194,6 +199,8 @@ impl WebServices {
                 if svc.try_recover_expired_media_token() {
                     return;
                 }
+                svc.media_session
+                    .update_playback_state(MediaPlaybackState::Paused);
                 if svc.store.current_track.get_untracked().is_some() {
                     svc.store
                         .notice
@@ -540,6 +547,9 @@ impl WebServices {
         self.store.sync_from_queue();
         if let Some(track) = chosen {
             self.load_track_media(&track, true, None);
+        } else if trigger == NextTrigger::TrackEnded {
+            self.media_session
+                .update_playback_state(MediaPlaybackState::Paused);
         }
     }
 
@@ -642,29 +652,37 @@ impl WebServices {
         });
 
         self.audio.load_src(&stream_url);
+        // Start on the same element before any media-card, storage, or lyrics work.
+        let play_request = if autoplay {
+            self.audio.play_sync()
+        } else {
+            None
+        };
+        self.load_lyrics_async(track.id.clone());
         self.push_media_metadata(true);
         self.sync_media_position();
         self.persist_state(true);
-        self.load_lyrics_async(track.id.clone());
 
-        if autoplay {
-            if let Some(promise) = self.audio.play_sync() {
-                let store = self.store;
-                spawn_local(async move {
-                    if let Err(err) = wasm_bindgen_futures::JsFuture::from(promise).await {
-                        let is_abort = js_sys::Reflect::get(&err, &"name".into())
-                            .ok()
-                            .and_then(|v| v.as_string())
-                            .map(|n| n == "AbortError")
-                            .unwrap_or(false);
-                        if !is_abort {
-                            store
-                                .notice
-                                .set("请点击播放器播放键继续；若仍失败，请检查音频文件。".to_string());
-                        }
+        if let Some(promise) = play_request {
+            let svc = self.clone();
+            let seq = self.lyric_req_seq.get();
+            spawn_local(async move {
+                if let Err(err) = wasm_bindgen_futures::JsFuture::from(promise).await {
+                    let name = js_sys::Reflect::get(&err, &"name".into())
+                        .ok()
+                        .and_then(|v| v.as_string());
+                    if name.as_deref() != Some("AbortError")
+                        && svc.lyric_req_seq.get() == seq
+                        && svc.audio.is_paused()
+                    {
+                        svc.media_session
+                            .update_playback_state(MediaPlaybackState::Paused);
+                        svc.store
+                            .notice
+                            .set("请点击播放器播放键继续；若仍失败，请检查音频文件。".to_string());
                     }
-                });
-            }
+                }
+            });
         }
     }
 

@@ -1,8 +1,9 @@
 use crate::audio::AudioEvent;
+use js_sys::Reflect;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::closure::Closure;
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Event, HtmlAudioElement};
 
 type EventClosureList = Rc<RefCell<Vec<Closure<dyn FnMut(Event)>>>>;
@@ -20,6 +21,21 @@ impl WebAudioPort {
     pub fn new() -> Result<Self, String> {
         let el = HtmlAudioElement::new().map_err(|_| "failed to create <audio> element")?;
         el.set_preload("metadata");
+        // Explicitly request the system audio category for background media playback.
+        let audio_session = web_sys::window().and_then(|window| {
+            Reflect::get(
+                window.navigator().as_ref(),
+                &JsValue::from_str("audioSession"),
+            )
+            .ok()
+        });
+        if let Some(session) = audio_session.filter(JsValue::is_object) {
+            let _ = Reflect::set(
+                &session,
+                &JsValue::from_str("type"),
+                &JsValue::from_str("playback"),
+            );
+        }
         Ok(Self {
             el,
             _closures: Rc::new(RefCell::new(Vec::new())),
@@ -67,7 +83,10 @@ impl WebAudioPort {
         );
         register("play", Box::new(|_| AudioEvent::Play));
         register("playing", Box::new(|_| AudioEvent::Playing));
-        register("pause", Box::new(|_| AudioEvent::Pause));
+        register(
+            "pause",
+            Box::new(|el| AudioEvent::Pause { ended: el.ended() }),
+        );
         register("waiting", Box::new(|_| AudioEvent::Waiting));
         register("ended", Box::new(|_| AudioEvent::Ended));
         register(

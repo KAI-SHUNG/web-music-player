@@ -10,7 +10,7 @@ pub enum AudioEvent {
     Seeked { current_time: f64 },
     Play,
     Playing,
-    Pause,
+    Pause { ended: bool },
     Waiting,
     Ended,
     VolumeChange { volume: f32, muted: bool },
