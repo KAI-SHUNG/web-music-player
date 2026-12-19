@@ -104,7 +104,12 @@ async fn apply_security_headers(
     );
     headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
     headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
-    if path == "/" || path == "/index.html" || path == "/sw.js" || path == "/config.json" {
+    if path == "/"
+        || path == "/index.html"
+        || path == "/sw.js"
+        || path == "/config.json"
+        || path == "/manifest.webmanifest"
+    {
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     }
     resp

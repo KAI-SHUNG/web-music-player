@@ -1,0 +1,31 @@
+{
+  "name": "本地音乐 · MP3 播放器",
+  "short_name": "本地音乐",
+  "description": "自托管多端音乐播放器，支持桌面、网页与 iOS 主屏幕 PWA 播放。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F1F2F8",
+  "theme_color": "#F1F2F8",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

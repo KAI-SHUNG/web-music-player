@@ -1,5 +1,6 @@
 use crate::config::load_runtime_config;
 use crate::pages::{LoginPage, PlayerPage};
+use crate::pwa::PwaLifecycle;
 use crate::services::{ServicesHandle, WebServices};
 use crate::store::AppStore;
 use leptos::prelude::*;
@@ -10,6 +11,7 @@ pub fn App() -> impl IntoView {
     let store = AppStore::new();
     let (services_sig, set_services) = signal(None::<ServicesHandle>);
     let (init_error, set_init_error) = signal(None::<String>);
+    let pwa_holder: StoredValue<Option<PwaLifecycle>, LocalStorage> = StoredValue::new_local(None);
 
     provide_context(store);
 
@@ -18,6 +20,7 @@ pub fn App() -> impl IntoView {
             let cfg = load_runtime_config().await;
             match WebServices::new(store, &cfg.api_base) {
                 Ok(svc) => {
+                    pwa_holder.set_value(Some(PwaLifecycle::init(svc.clone())));
                     svc.bootstrap();
                     set_services.set(Some(ServicesHandle::new(svc)));
                 }

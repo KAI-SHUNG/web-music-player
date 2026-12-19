@@ -3,7 +3,7 @@
 body {
   max-width: 850px;
   margin: 48px auto;
-  padding: 0 24px 32px;
+  padding: env(safe-area-inset-top, 0px) calc(24px + env(safe-area-inset-right, 0px)) calc(32px + env(safe-area-inset-bottom, 0px)) calc(24px + env(safe-area-inset-left, 0px));
 }
 
 audio {
@@ -90,7 +90,7 @@ h2 {
 @media (max-width: 540px) {
   body {
     margin: 26px auto;
-    padding: 0 14px 20px;
+    padding: env(safe-area-inset-top, 0px) calc(14px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
   }
 
   .player-card {

@@ -1,14 +1,26 @@
 use crate::audio::{AudioEvent, WebAudioPort};
 use crate::backend::HttpGateway;
+use crate::media_session::{
+    MediaArtworkEntry, MediaCardMetadata, MediaPlaybackState, MediaRemoteCommand,
+    SystemMediaBridge, WebMediaSessionBridge,
+};
 use crate::storage::{self, StoredAuth, StoredPlayback};
 use crate::store::AppStore;
 use crate::sync::SyncController;
 use leptos::prelude::*;
-use music_core::{parse_lrc, LyricDocument, NextTrigger, SplitMix64Rng};
-use music_protocol::{CoverSize, ErrorCode, PlaybackMode, Track, TrackId};
+use music_core::{
+    parse_lrc, project_now_playing, should_push_lyric_metadata, BilingualLyricStyle, LyricDocument,
+    NextTrigger, SplitMix64Rng, DEFAULT_METADATA_THROTTLE_MS,
+};
+use music_protocol::{
+    CoverSize, ErrorCode, LockScreenLyricsMode, PlaybackMode, Timestamp, Track, TrackId,
+};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen_futures::spawn_local;
+
+/// Pre-refresh media token when remaining lifetime drops below 30 minutes.
+const MEDIA_TOKEN_REFRESH_THRESHOLD_MS: f64 = 30.0 * 60.0 * 1000.0;
 
 /// Thread-local copyable handle to `WebServices` for Leptos 0.7 Context & Callbacks.
 #[derive(Clone, Copy)]
@@ -29,12 +41,18 @@ pub struct WebServices {
     store: AppStore,
     gateway: HttpGateway,
     audio: WebAudioPort,
+    media_session: WebMediaSessionBridge,
     sync: SyncController,
     rng: Rc<RefCell<SplitMix64Rng>>,
     lyric_req_seq: Rc<Cell<u64>>,
     refresh_req_seq: Rc<Cell<u64>>,
     last_saved_ms: Rc<Cell<f64>>,
     state_restored: Rc<Cell<bool>>,
+    media_token_expires_ms: Rc<Cell<f64>>,
+    media_token_refreshing: Rc<Cell<bool>>,
+    media_retry_attempted: Rc<Cell<bool>>,
+    last_ms_lyric_idx: Rc<Cell<Option<Option<usize>>>>,
+    last_ms_pushed_ms: Rc<Cell<Option<u64>>>,
 }
 
 impl WebServices {
@@ -44,15 +62,54 @@ impl WebServices {
             store,
             gateway: HttpGateway::new(api_base),
             audio: WebAudioPort::new()?,
+            media_session: WebMediaSessionBridge::new(),
             sync: SyncController::new(),
             rng: Rc::new(RefCell::new(SplitMix64Rng::new(seed))),
             lyric_req_seq: Rc::new(Cell::new(0)),
             refresh_req_seq: Rc::new(Cell::new(0)),
             last_saved_ms: Rc::new(Cell::new(0.0)),
             state_restored: Rc::new(Cell::new(false)),
+            media_token_expires_ms: Rc::new(Cell::new(0.0)),
+            media_token_refreshing: Rc::new(Cell::new(false)),
+            media_retry_attempted: Rc::new(Cell::new(false)),
+            last_ms_lyric_idx: Rc::new(Cell::new(None)),
+            last_ms_pushed_ms: Rc::new(Cell::new(None)),
         };
         svc.wire_audio_events();
+        svc.wire_media_session();
         Ok(svc)
+    }
+
+    fn wire_media_session(&self) {
+        let svc = self.clone();
+        self.media_session
+            .register_handlers(Rc::new(move |cmd| match cmd {
+                MediaRemoteCommand::Play => {
+                    if !svc.store.authenticated.get_untracked() {
+                        return;
+                    }
+                    if svc.store.current_track.get_untracked().is_none() {
+                        svc.play_next();
+                    } else if svc.audio.is_paused() {
+                        svc.play_audio_sync();
+                    }
+                }
+                MediaRemoteCommand::Pause => {
+                    svc.audio.pause();
+                    svc.media_session
+                        .update_playback_state(MediaPlaybackState::Paused);
+                }
+                MediaRemoteCommand::Stop => {
+                    svc.audio.pause();
+                    svc.seek_to(0.0);
+                    svc.media_session
+                        .update_playback_state(MediaPlaybackState::Paused);
+                }
+                // Synchronous track switch + play() to keep iOS remote-control activation context alive.
+                MediaRemoteCommand::NextTrack => svc.play_next(),
+                MediaRemoteCommand::PreviousTrack => svc.play_previous(),
+                MediaRemoteCommand::SeekTo(secs) => svc.seek_to(secs),
+            }));
     }
 
     fn wire_audio_events(&self) {
@@ -67,12 +124,15 @@ impl WebServices {
                     svc.store.pending_position.set(None);
                     svc.store.position_secs.set(svc.audio.current_time());
                 }
+                svc.media_retry_attempted.set(false);
                 svc.update_active_lyric();
+                svc.sync_media_position();
                 svc.persist_state(true);
             }
             AudioEvent::DurationChange { duration } => {
                 if duration.is_finite() && duration > 0.0 {
                     svc.store.duration_secs.set(duration);
+                    svc.sync_media_position();
                 }
             }
             AudioEvent::TimeUpdate { current_time } => {
@@ -80,26 +140,44 @@ impl WebServices {
                     svc.store.position_secs.set(current_time);
                 }
                 svc.update_active_lyric();
+                svc.ensure_fresh_media_token_bg();
                 svc.persist_state(false);
             }
             AudioEvent::Seeked { current_time } => {
                 svc.store.position_secs.set(current_time);
                 svc.update_active_lyric();
+                svc.sync_media_position();
                 svc.persist_state(true);
             }
             AudioEvent::Play => {
                 svc.store.notice.set(String::new());
-                svc.store.is_playing.set(!svc.audio.is_paused());
+                let playing = !svc.audio.is_paused();
+                svc.store.is_playing.set(playing);
+                if playing {
+                    svc.media_session
+                        .update_playback_state(MediaPlaybackState::Playing);
+                }
+                svc.sync_media_position();
                 svc.persist_state(true);
             }
             AudioEvent::Playing => {
-                svc.store.is_playing.set(!svc.audio.is_paused());
+                let playing = !svc.audio.is_paused();
+                svc.store.is_playing.set(playing);
+                if playing {
+                    svc.media_session
+                        .update_playback_state(MediaPlaybackState::Playing);
+                }
+                svc.sync_media_position();
             }
             AudioEvent::Pause => {
                 svc.store.is_playing.set(false);
+                svc.media_session
+                    .update_playback_state(MediaPlaybackState::Paused);
+                svc.sync_media_position();
                 svc.persist_state(true);
             }
             AudioEvent::Waiting => {
+                // Keep OS media card playbackState unchanged during buffering/track transitions.
                 svc.store.is_playing.set(false);
             }
             AudioEvent::Ended => {
@@ -113,6 +191,9 @@ impl WebServices {
             }
             AudioEvent::Error => {
                 svc.store.is_playing.set(false);
+                if svc.try_recover_expired_media_token() {
+                    return;
+                }
                 if svc.store.current_track.get_untracked().is_some() {
                     svc.store
                         .notice
@@ -131,7 +212,7 @@ impl WebServices {
                 match svc.gateway.session().await {
                     Ok(_) => {
                         if let Ok(mt) = svc.gateway.issue_media_token().await {
-                            svc.store.media_token.set(Some(mt.token));
+                            svc.set_media_token(mt.token, mt.expires_at);
                         }
                         svc.unlock_and_load().await;
                     }
@@ -167,7 +248,7 @@ impl WebServices {
                         session_id: resp.session.id.to_string(),
                         api_base: svc.gateway.api_base(),
                     }));
-                    svc.store.media_token.set(Some(resp.media_token.token));
+                    svc.set_media_token(resp.media_token.token, resp.media_token.expires_at);
                     svc.store.auth_busy.set(false);
                     svc.unlock_and_load().await;
                 }
@@ -190,10 +271,16 @@ impl WebServices {
 
     pub fn lock_player(&self, message: String) {
         self.audio.clear_src();
+        self.media_session.clear();
         self.sync.disconnect();
         self.store.authenticated.set(false);
         self.store.is_playing.set(false);
         self.store.media_token.set(None);
+        self.media_token_expires_ms.set(0.0);
+        self.media_token_refreshing.set(false);
+        self.media_retry_attempted.set(false);
+        self.last_ms_lyric_idx.set(None);
+        self.last_ms_pushed_ms.set(None);
         self.store.auth_error.set(message);
         self.store.auth_busy.set(false);
         self.state_restored.set(false);
@@ -202,6 +289,76 @@ impl WebServices {
         self.refresh_req_seq
             .set(self.refresh_req_seq.get().wrapping_add(1));
         storage::save_auth(None);
+    }
+
+    /// Called when PWA / browser tab returns to foreground or regains network connectivity.
+    pub fn on_app_resume(&self) {
+        if !self.store.authenticated.get_untracked() {
+            return;
+        }
+        self.ensure_fresh_media_token_bg();
+        self.update_active_lyric();
+        self.push_media_metadata(true);
+        self.sync_media_position();
+
+        let svc = self.clone();
+        spawn_local(async move {
+            svc.connect_sse().await;
+            svc.load_tracks_inner(None).await;
+        });
+    }
+
+    fn set_media_token(&self, token: String, expires_at: Timestamp) {
+        self.store.media_token.set(Some(token));
+        self.media_token_expires_ms
+            .set(expires_at.as_millisecond() as f64);
+    }
+
+    fn ensure_fresh_media_token_bg(&self) {
+        if !self.store.authenticated.get_untracked() || self.media_token_refreshing.get() {
+            return;
+        }
+        let exp = self.media_token_expires_ms.get();
+        let now = js_sys::Date::now();
+        if exp > 0.0 && exp - now > MEDIA_TOKEN_REFRESH_THRESHOLD_MS {
+            return;
+        }
+        self.media_token_refreshing.set(true);
+        let svc = self.clone();
+        spawn_local(async move {
+            if let Ok(mt) = svc.gateway.issue_media_token().await {
+                if svc.store.authenticated.get_untracked() {
+                    svc.set_media_token(mt.token, mt.expires_at);
+                }
+            }
+            svc.media_token_refreshing.set(false);
+        });
+    }
+
+    fn try_recover_expired_media_token(&self) -> bool {
+        if !self.store.authenticated.get_untracked() || self.media_retry_attempted.get() {
+            return false;
+        }
+        let Some(track) = self.store.current_track.get_untracked() else {
+            return false;
+        };
+        let exp = self.media_token_expires_ms.get();
+        let now = js_sys::Date::now();
+        if exp > 0.0 && now + 60_000.0 < exp {
+            return false;
+        }
+        self.media_retry_attempted.set(true);
+        let resume_pos = self.store.position_secs.get_untracked();
+        let svc = self.clone();
+        spawn_local(async move {
+            if let Ok(mt) = svc.gateway.issue_media_token().await {
+                if svc.store.authenticated.get_untracked() {
+                    svc.set_media_token(mt.token, mt.expires_at);
+                    svc.load_track_media(&track, true, Some(resume_pos));
+                }
+            }
+        });
+        true
     }
 
     async fn unlock_and_load(&self) {
@@ -351,6 +508,10 @@ impl WebServices {
             self.audio.pause();
             return;
         }
+        self.play_audio_sync();
+    }
+
+    fn play_audio_sync(&self) {
         if let Some(promise) = self.audio.play_sync() {
             let store = self.store;
             spawn_local(async move {
@@ -423,6 +584,7 @@ impl WebServices {
         self.store.pending_position.set(None);
         self.store.position_secs.set(self.audio.current_time());
         self.update_active_lyric();
+        self.sync_media_position();
         self.persist_state(true);
     }
 
@@ -461,6 +623,9 @@ impl WebServices {
             return;
         };
         let stream_url = self.gateway.stream_url(&track.id, &mt);
+        self.media_retry_attempted.set(false);
+        self.last_ms_lyric_idx.set(None);
+        self.last_ms_pushed_ms.set(None);
         self.store.is_playing.set(false);
         self.store.duration_secs.set(
             track
@@ -477,6 +642,8 @@ impl WebServices {
         });
 
         self.audio.load_src(&stream_url);
+        self.push_media_metadata(true);
+        self.sync_media_position();
         self.persist_state(true);
         self.load_lyrics_async(track.id.clone());
 
@@ -524,6 +691,7 @@ impl WebServices {
                     svc.store.lyric_doc.set(doc);
                     svc.store.lyric_status.set(status);
                     svc.update_active_lyric();
+                    svc.push_media_metadata(true);
                 }
                 Ok(None) => {
                     if svc.lyric_req_seq.get() == seq {
@@ -552,11 +720,84 @@ impl WebServices {
             .with_untracked(|doc| doc.active_index(pos));
         if self.store.active_lyric_index.get_untracked() != next_idx {
             self.store.active_lyric_index.set(next_idx);
+            self.push_media_metadata(false);
         }
+    }
+
+    fn push_media_metadata(&self, force: bool) {
+        let Some(track) = self.store.current_track.get_untracked() else {
+            return;
+        };
+        let Some(mt) = self.store.media_token.get_untracked() else {
+            return;
+        };
+        let active_idx = self.store.active_lyric_index.get_untracked();
+        let now_ms = js_sys::Date::now().max(0.0) as u64;
+        if !force
+            && !should_push_lyric_metadata(
+                self.last_ms_lyric_idx.get(),
+                active_idx,
+                self.last_ms_pushed_ms.get(),
+                now_ms,
+                DEFAULT_METADATA_THROTTLE_MS,
+            )
+        {
+            return;
+        }
+
+        let active_line = active_idx.and_then(|idx| {
+            self.store.lyric_doc.with_untracked(|doc| match doc {
+                LyricDocument::Timed(lines) => lines.get(idx).cloned(),
+                _ => None,
+            })
+        });
+
+        let projected = project_now_playing(
+            &track,
+            active_line.as_ref(),
+            LockScreenLyricsMode::ArtistLine,
+            BilingualLyricStyle::PrimaryOnly,
+        );
+
+        let cover_hash = track.cover_hash.as_deref();
+        let artworks = [
+            (CoverSize::Small, "96x96"),
+            (CoverSize::Medium, "256x256"),
+            (CoverSize::Large, "512x512"),
+        ]
+        .into_iter()
+        .map(|(size, dim)| MediaArtworkEntry {
+            src: resolve_absolute_url(&self.gateway.cover_url(&track.id, size, cover_hash, &mt)),
+            sizes: dim,
+            mime: "image/png",
+        })
+        .collect();
+
+        self.media_session.update_metadata(&MediaCardMetadata {
+            title: projected.title,
+            artist: projected.artist,
+            album: projected.album,
+            artworks,
+        });
+        self.last_ms_lyric_idx.set(Some(active_idx));
+        self.last_ms_pushed_ms.set(Some(now_ms));
+    }
+
+    fn sync_media_position(&self) {
+        let duration = self.store.duration_secs.get_untracked();
+        let position = self
+            .store
+            .pending_position
+            .get_untracked()
+            .unwrap_or_else(|| self.store.position_secs.get_untracked());
+        self.media_session.update_position(duration, position, 1.0);
     }
 
     fn clear_selection(&self) {
         self.audio.clear_src();
+        self.media_session.clear();
+        self.last_ms_lyric_idx.set(None);
+        self.last_ms_pushed_ms.set(None);
         self.store.current_track.set(None);
         self.store.pending_position.set(None);
         self.store.position_secs.set(0.0);
@@ -591,5 +832,22 @@ impl WebServices {
             query: self.store.search_query.get_untracked(),
             library_expanded: self.store.library_expanded.get_untracked(),
         });
+    }
+}
+
+fn resolve_absolute_url(url: &str) -> String {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        return url.to_string();
+    }
+    let Some(win) = web_sys::window() else {
+        return url.to_string();
+    };
+    let Ok(origin) = win.location().origin() else {
+        return url.to_string();
+    };
+    if url.starts_with('/') {
+        format!("{origin}{url}")
+    } else {
+        format!("{origin}/{url}")
     }
 }
